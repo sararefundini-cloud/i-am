@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Fig Tree</title></head>
+<body style="margin:0;background:#090c09;color:#e9e2ca;font:16px Georgia">
+<p id="m" style="padding:18px">Loading The Fig Tree…</p>
+<script type="text/plain" id="veinsrc">
+/* veins.js — 3D horror vascular system for the fig tree (fig-3d.html)
+ *
+ * Botany this follows:
+ *  - XYLEM (blue): dead, hollow tubes. Water + minerals enter at ROOT HAIRS and are
+ *    pulled UP through the trunk and branches to the leaves (transpiration pull).
+ *    If the irrigation gate is closed the water column breaks: gaps (embolisms) appear.
+ *  - PHLOEM (gold): living tubes running beside the xylem (outer side, wrapped around it).
+ *    Sugar made in the leaves (SOURCES) is pushed in slow, thick pressure pulses to the
+ *    roots and growing parts (SINKS). Needs light, so it dims when mirrors are off.
+ *  - Roots are below the floor, so scanning shows an X-ray view through the stone.
+ *
+ * Usage (see instructions): window.buildVeins(T, seed) -> { group, update(now, state) }
+ */
+(function () {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const len = a => Math.hypot(a[0], a[1], a[2]);
+  const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const madd = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+
+  // ---------- geometry accumulator ----------
+  function Acc() {
+    this.pos = []; this.nor = []; this.aS = []; this.aPh = []; this.aW = []; this.aR = [];
+    this.idx = []; this.n = 0;
+  }
+  Acc.prototype.push = function (p, nrm, s, ph, w, r) {
+    this.pos.push(p[0], p[1], p[2]);
+    this.nor.push(nrm[0], nrm[1], nrm[2]);
+    this.aS.push(s); this.aPh.push(ph); this.aW.push(w); this.aR.push(r);
+    this.n++;
+  };
+  Acc.prototype.geometry = function (T) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.FloatAttr(this.pos, 3));
+    g.setAttribute('normal', new T.FloatAttr(this.nor, 3));
+    g.setAttribute('aS', new T.FloatAttr(this.aS, 1));
+    g.setAttribute('aPh', new T.FloatAttr(this.aPh, 1));
+    g.setAttribute('aW', new T.FloatAttr(this.aW, 1));
+    g.setAttribute('aR', new T.FloatAttr(this.aR, 1));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  };
+
+  // A tube along a polyline. aS = distance along the FLOW direction (so the shader's
+  // travelling pulses move the way the fluid really moves). o.reverse flips the flow.
+  function addTube(A, pts, radiusAt, o) {
+    const n = pts.length, seg = o.seg || 7;
+    const S = [0]; let L = 0;
+    for (let i = 1; i < n; i++) { L += len(sub(pts[i], pts[i - 1])); S.push(L); }
+    if (L < 1e-5) return;
+    const Tn = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      Tn.push(norm(sub(b, a)));
+    }
+    let nr = cross(Tn[0], [0, 1, 0]);
+    if (len(nr) < 1e-3) nr = cross(Tn[0], [1, 0, 0]);
+    nr = norm(nr);
+    const N = [], B = [];
+    for (let i = 0; i < n; i++) {
+      nr = madd(nr, Tn[i], -dot(nr, Tn[i]));
+      if (len(nr) < 1e-4) nr = cross(Tn[i], [0, 1, 0]);
+      nr = norm(nr);
+      N.push(nr); B.push(norm(cross(Tn[i], nr)));
+    }
+    const base = A.n, ph = o.ph || 0, lumpAmp = o.lump == null ? 0.18 : o.lump;
+    for (let i = 0; i < n; i++) {
+      const u = S[i] / L, r = radiusAt(u);
+      let c = pts[i];
+      if (o.helix) {
+        const th = o.helix.th0 + S[i] * o.helix.twist;
+        const off = typeof o.helix.off === 'function' ? o.helix.off(u) : o.helix.off;
+        c = madd(c, N[i], Math.cos(th) * off);
+        c = madd(c, B[i], Math.sin(th) * off);
+      }
+      const sFlow = o.reverse ? (L - S[i]) : S[i];
+      for (let j = 0; j <= seg; j++) {
+        const a = j / seg * TAU, ca = Math.cos(a), sa = Math.sin(a);
+        const lump = 1 + lumpAmp * Math.sin(3 * a + S[i] * 5 + ph * TAU) * Math.sin(S[i] * 2.3 + ph * 9);
+        const d = [N[i][0] * ca + B[i][0] * sa, N[i][1] * ca + B[i][1] * sa, N[i][2] * ca + B[i][2] * sa];
+        A.push(madd(c, d, r * lump), d, sFlow, ph, (o.wig || 0) * (0.15 + 0.85 * u), r);
+      }
+    }
+    const row = seg + 1;
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = 0; j < seg; j++) {
+        const a = base + i * row + j, b = a + 1, c = a + row, d = c + 1;
+        A.idx.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  // Lumpy glowing node: junction ganglia, leaf "sources", root-tip "sinks", the crown heart.
+  function addNode(A, c, r, ph) {
+    const lat = 6, lon = 9, base = A.n;
+    for (let i = 0; i <= lat; i++) {
+      const th = i / lat * Math.PI;
+      for (let j = 0; j <= lon; j++) {
+        const a = j / lon * TAU;
+        const d = [Math.sin(th) * Math.cos(a), Math.cos(th), Math.sin(th) * Math.sin(a)];
+        const lump = 1 + 0.22 * Math.sin(d[0] * 5 + ph * 9) * Math.sin(d[1] * 4 + ph * 7) + 0.12 * Math.sin(d[2] * 7 + ph * 3);
+        A.push(madd(c, d, r * lump), d, ph * 8, ph, 0, r);
+      }
+    }
+    for (let i = 0; i < lat; i++) {
+      for (let j = 0; j < lon; j++) {
+        const a = base + i * (lon + 1) + j, b = a + 1, c2 = a + lon + 1, d2 = c2 + 1;
+        A.idx.push(a, b, c2, b, d2, c2);
+      }
+    }
+  }
+
+  // ---------- shaders ----------
+  const V_COMMON = `#include <common>
+attribute float aS; attribute float aPh; attribute float aW; attribute float aR;
+varying float vS; varying float vPh;
+uniform float uTime; uniform float uBulge; uniform float uBeat;`;
+  const V_BEGIN = `#include <begin_vertex>
+vS = aS; vPh = aPh;
+float pump = 0.5 + 0.5 * sin(aS * 6.0 - uTime * 2.2 + aPh * 6.2831);
+transformed += normal * aR * (uBulge * pump * (0.35 + 0.65 * uBeat));
+transformed += vec3(sin(uTime*1.7 + aS*2.3 + aPh*6.28), cos(uTime*1.3 + aS*2.9 + aPh*5.0), sin(uTime*1.1 + aS*1.9 + aPh*4.0)) * 0.05 * aW;`;
+  const F_COMMON = `#include <common>
+varying float vS; varying float vPh;
+uniform float uTime; uniform float uFlow; uniform float uSpeed; uniform float uFreq;
+uniform float uSharp; uniform float uBeat; uniform vec3 uGlow; uniform float uAmb;`;
+  const F_EMISSIVE = `#include <emissivemap_fragment>
+float ph = fract(vS * uFreq - uTime * uSpeed + vPh);
+float pulse = pow(0.5 + 0.5 * cos(6.28318 * ph), uSharp);
+float seed = fract(sin(floor(vS * 1.6 + vPh * 17.0) * 43758.5453));
+float alive = step(seed, uFlow);
+float throb = 0.8 + 0.2 * sin(uTime * 1.9 + vPh * 6.28) + 0.35 * uBeat;
+float lit = alive * (0.22 + 1.15 * pulse) * throb * uFlow;
+totalEmissiveRadiance += uGlow * (lit + uAmb);`;
+
+  function makeMat(T, color, U, ghost) {
+    const m = new T.Material({ color: color, roughness: 0.28, metalness: 0 });
+    m.side = 2; // double sided
+    if (ghost) { m.transparent = true; m.opacity = 0.5; m.depthTest = false; m.depthWrite = false; }
+    m.onBeforeCompile = function (shader) {
+      Object.assign(shader.uniforms, U);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', V_COMMON).replace('#include <begin_vertex>', V_BEGIN);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', F_COMMON).replace('#include <emissivemap_fragment>', F_EMISSIVE);
+    };
+    m.customProgramCacheKey = function () { return 'veins-v1'; };
+    return m;
+  }
+
+  // ---------- the network ----------
+  function buildVeins(T, seed) {
+    const rng = mulberry32(seed || 19);
+    const XY = new Acc(), PH = new Acc();
+
+    function makePath(start, dir, length, o) {
+      const ctrl = [start.slice()];
+      let d = norm(dir), p = start.slice();
+      const steps = 4;
+      for (let k = 0; k < steps; k++) {
+        d = norm([d[0] + (rng() - 0.5) * o.wob + o.g[0], d[1] + (rng() - 0.5) * o.wob + o.g[1], d[2] + (rng() - 0.5) * o.wob + o.g[2]]);
+        p = madd(p, d, length / steps);
+        ctrl.push(p.slice());
+      }
+      const curve = new T.Catmull(ctrl.map(c => new T.Vector(c[0], c[1], c[2])), false, 'catmullrom', 0.4);
+      const count = Math.max(8, Math.round(length * 9));
+      return curve.getPoints(count).map(v => [v.x, v.y, v.z]);
+    }
+
+    // One branch/root = 1 xylem core + 2 phloem strands twisting round it like tendons.
+    function vessel(pts, r, isRoot, ph) {
+      const rad = u => r * (1 - 0.72 * u) * (1 + 0.3 * Math.exp(-Math.pow((u - 0.12) / 0.07, 2))) * (1 + 0.18 * Math.exp(-Math.pow((u - 0.62) / 0.05, 2)));
+      // xylem: water flows AWAY from the trunk in branches, TOWARD the trunk in roots
+      addTube(XY, pts, rad, { reverse: isRoot, ph: ph, seg: 8, lump: 0.2 });
+      // phloem: sugar flows toward the trunk in branches, AWAY from it (to the root sinks) in roots
+      for (let k = 0; k < 2; k++) {
+        addTube(PH, pts, u => rad(u) * 0.5, {
+          reverse: !isRoot, ph: (ph + 0.37 * (k + 1)) % 1, seg: 6, lump: 0.25,
+          helix: { off: u => r * (1 - 0.72 * u) * 1.7, twist: 3.2, th0: k * Math.PI + ph * TAU }
+        });
+      }
+    }
+
+    function tendrils(end, count, isRoot, scale) {
+      for (let k = 0; k < count; k++) {
+        const d = isRoot ? norm([rng() - 0.5, -0.25 - rng() * 0.5, rng() - 0.5]) : norm([rng() - 0.5, 0.1 + rng() * 0.6, rng() - 0.5]);
+        const l = (0.22 + rng() * 0.32) * scale;
+        const pts = makePath(end, d, l, { wob: 0.9, g: [0, isRoot ? -0.1 : -0.05, 0] });
+        // root hairs absorb water INTO the root; aerial tendrils carry water OUT to the leaf
+        addTube(XY, pts, u => 0.012 * (1 - 0.85 * u) + 0.0015, { reverse: isRoot, ph: rng(), seg: 5, lump: 0.3, wig: 1 });
+      }
+    }
+
+    function grow(start, dir, length, r, depth, isRoot) {
+      const g = [0, isRoot ? -0.14 : -0.03, 0];
+      const pts = makePath(start, dir, length, { wob: 0.55, g: g });
+      const ph = rng();
+      vessel(pts, r, isRoot, ph);
+      const end = pts[pts.length - 1];
+      if (depth > 0) {
+        addNode(PH, end, r * 1.2, rng());
+        const kids = 2 + (rng() < 0.5 ? 1 : 0);
+        for (let k = 0; k < kids; k++) {
+          const u = 0.4 + 0.55 * (k / kids) + rng() * 0.08;
+          const idx = Math.min(pts.length - 1, Math.floor(u * (pts.length - 1)));
+          const s = pts[idx];
+          const tan = norm(sub(pts[Math.min(idx + 1, pts.length - 1)], pts[Math.max(idx - 1, 0)]));
+          const side = norm([rng() - 0.5, (isRoot ? -0.35 : 0.25) + rng() * 0.3, rng() - 0.5]);
+          addNode(PH, s, r * 0.75, rng());
+          grow(s, norm(madd(side, tan, 0.9)), length * (0.62 + rng() * 0.18), r * 0.6, depth - 1, isRoot);
+        }
+      } else {
+        // leaf SOURCE (aerial) or root SINK: a swollen glowing node plus fine tendrils
+        addNode(PH, end, r * 2.1, rng());
+        tendrils(end, isRoot ? 6 : 3, isRoot, 1);
+      }
+    }
+
+    // trunk
+    const base = [0, 0, 2];
+    const trunk = makePath(base, [-0.03, 1, 0.02], 2.2, { wob: 0.18, g: [0, 0, 0] });
+    vessel(trunk, 0.085, false, 0.11);
+    // the "heart": swollen crown where trunk meets roots
+    addNode(PH, base, 0.16, 0.5);
+    addNode(PH, trunk[trunk.length - 1], 0.06, 0.2);
+    // primary limbs
+    for (let i = 0; i < 6; i++) {
+      const u = 0.55 + 0.45 * (i / 5);
+      const idx = Math.min(trunk.length - 1, Math.floor(u * (trunk.length - 1)));
+      const s = trunk[idx];
+      const az = i * TAU / 6 + (rng() - 0.5) * 0.6, el = 0.45 + rng() * 0.5;
+      addNode(PH, s, 0.07, rng());
+      grow(s, [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], 2.0 + rng() * 0.9, 0.055, 2, false);
+    }
+    // roots (below the floor: only visible in the X-ray scan)
+    grow(base, [0, -1, 0.05], 2.6, 0.05, 2, true);
+    for (let i = 0; i < 7; i++) {
+      const az = i * TAU / 7 + rng() * 0.4;
+      grow(base, [Math.cos(az) * 0.75, -0.55, Math.sin(az) * 0.75], 2.2 + rng() * 0.8, 0.045, 2, true);
+    }
+
+    // ---------- materials ----------
+    const shared = { uTime: { value: 0 }, uBeat: { value: 0 } };
+    const Uxy = Object.assign({
+      uFlow: { value: 0 }, uSpeed: { value: 0.9 }, uFreq: { value: 1.6 }, uSharp: { value: 14 },
+      uBulge: { value: 0 }, uGlow: { value: new T.Color(0x56cfff) }, uAmb: { value: 0.025 }
+    }, shared);
+    const Uph = Object.assign({
+      uFlow: { value: 0 }, uSpeed: { value: 0.2 }, uFreq: { value: 0.55 }, uSharp: { value: 3 },
+      uBulge: { value: 0.22 }, uGlow: { value: new T.Color(0xffb13d) }, uAmb: { value: 0.03 }
+    }, shared);
+
+    const xyGeo = XY.geometry(T), phGeo = PH.geometry(T);
+    const group = new T.Group();
+    const parts = [
+      new T.Mesh(xyGeo, makeMat(T, 0x1d3a46, Uxy, false)),
+      new T.Mesh(phGeo, makeMat(T, 0x3b1812, Uph, false)),
+      new T.Mesh(xyGeo, makeMat(T, 0x1d3a46, Uxy, true)),   // X-ray copies (see through bark/floor)
+      new T.Mesh(phGeo, makeMat(T, 0x3b1812, Uph, true))
+    ];
+    parts[2].renderOrder = 998; parts[3].renderOrder = 998;
+    parts.forEach(m => { m.frustumCulled = false; group.add(m); });
+
+    let last = 0;
+    function update(now, st) {
+      st = st || {};
+      const t = now * 0.001, dt = Math.min(0.1, Math.max(0, t - last)); last = t;
+      const growth = st.growth || 0, light = st.light || 0, water = st.water ? 1 : 0;
+      shared.uTime.value = t;
+      // slow, wrong heartbeat that quickens as the tree comes alive
+      shared.uBeat.value = Math.pow(Math.max(0, Math.sin(t * (1.5 + growth * 1.2))), 6) * (0.35 + 0.65 * growth);
+      const sugar = clamp(light * (0.3 + 0.7 * water) + (growth > 0.08 ? 0.25 : 0), 0, 1);
+      const k = Math.min(1, dt * 1.8);
+      Uxy.uFlow.value += (water - Uxy.uFlow.value) * k;
+      Uph.uFlow.value += (sugar - Uph.uFlow.value) * k;
+    }
+
+    return { group: group, update: update };
+  }
+
+  window.buildVeins = buildVeins;
+})();
+
+</script>
+<script>
+/* Loads fig-3d.html, applies the 4 vein edits automatically (A–D), then runs it.
+   veins.js is built into this file. Must be opened over http/https (GitHub Pages),
+   not by double-clicking the file. If any edit can't be matched, it is skipped and
+   the original game still runs. */
+function patch(h){
+  const log=[], SC='</scr'+'ipt>';
+  // A: load veins.js before the module script
+  const a='<script type="module">import{mountApprovedFig}';
+  if(h.includes(a)){h=h.replace(a,'<script>'+document.getElementById('veinsrc').textContent+SC+a);log.push('A ok')}else log.push('A MISSING');
+  // B: replace the old vein network
+  const s=h.indexOf('const veins=new T.Group();'), e=h.indexOf('let objects=[{x:0,z:2');
+  if(s>-1&&e>s){
+    h=h.slice(0,s)+'const veinSys=window.buildVeins(T,19);const veins=veinSys.group;scene.add(veins);veins.visible=false;let paths=[],leaves=[],fruits=[];'+h.slice(e);
+    log.push('B ok');
+  }else log.push('B MISSING');
+  // C: per-frame vein update
+  const c='veins.visible=scan;for(let p of paths){let isWater=p.dot.material===blue;p.dot.visible=isWater?!!water:growth>.08;p.dot.position.copy(p.a).lerp(p.b,(now*.00035+p.phase)%1);}';
+  if(h.includes(c)){h=h.replace(c,'veins.visible=scan;veinSys.update(now,{water:water,growth:growth,light:light()});');log.push('C ok')}else log.push('C MISSING');
+  // D: HUD text
+  const d='XYLEM: water upward\\nPHLOEM: sugars source to sink';
+  if(h.includes(d)){h=h.replace(d,'XYLEM (blue): water from roots to leaves\\nPHLOEM (gold): sugar from leaves to roots and fruit');log.push('D ok')}else log.push('D MISSING');
+  return {h,log};
+}
+(async()=>{
+  const SRC='fig-3d.html';
+  try{
+    const r=await fetch(SRC+'?v='+Date.now());
+    if(!r.ok)throw new Error(SRC+' returned HTTP '+r.status);
+    let {h,log}=patch(await r.text());
+    // only use the new veins if A, B and C all applied; otherwise run the untouched game
+    if(!(log[0]==='A ok'&&log[1]==='B ok'&&log[2]==='C ok')){
+      console.warn('Vein patch not applied:',log.join(', '));
+      h=await (await fetch(SRC+'?v='+Date.now())).text();
+    }else console.info('Vein patch:',log.join(', '));
+    document.open();document.write(h);document.close();
+  }catch(err){
+    document.getElementById('m').textContent='Could not load the fig tree: '+err.message+'. Open this page from your GitHub Pages link (or a local server), not by double-clicking it.';
+  }
+})();
+</script>
+</body></html>
