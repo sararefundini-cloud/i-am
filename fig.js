@@ -2,6 +2,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const scene=$('scene'), canvas=$('art'), g=canvas.getContext('2d'), target=$('target'), act=$('act');
+// Hyphenated ids are not valid identifiers, so every element is looked up explicitly.
+const sunlight=$('sunlight'), sunMeter=$('sun-meter'), sunCount=$('sun-count'), rooms=$('rooms');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const TAU=Math.PI*2;
@@ -41,6 +43,11 @@ const order=Object.keys(story),seen=new Set();
 let key='sun',step=0,width=0,height=0,drag=null,shake=0,start=performance.now();
 let fall=null,spots=[],clock=0;
 function emit(data){if(parent!==window)parent.postMessage({game:'i-am',...data},'*')}
+const ranges={
+  walk:['Mark 11:12–13','And on the morrow, when they were come from Bethany, he was hungry: And seeing a fig tree afar off having leaves, he came, if haply he might find any thing thereon: and when he came to it, he found nothing but leaves; for the time of figs was not yet.'],
+  roots:['Mark 11:20–21','And in the morning, as they passed by, they saw the fig tree dried up from the roots. And Peter calling to remembrance saith unto him, Master, behold, the fig tree which thou cursedst is withered away.']
+};
+function rangePassage(k){const r=ranges[k];if(r&&!seen.has(r[0])){seen.add(r[0]);emit({type:'passage',ref:r[0],text:r[1]})}}
 function scripture(which){
   const q=quotes[which],el=$('verse');el.hidden=!q;
   if(q){
@@ -51,17 +58,17 @@ function scripture(which){
 function panel(){
   const s=story[key];scene.dataset.land=s.land;scene.dataset.detail=['sweep','roots','faith','end'].includes(key)?'roots':'';
   const showSun=key==='sun'||key==='owner';
-  sunlight.hidden=!showSun;const light=key==='owner'?3:step;
-  sun-meter.value=light;sun-count.textContent=light+' / 3';rooms.hidden=key!=='end'||parent===window;
+  const light=key==='owner'?3:step;if(sunlight)sunlight.hidden=!showSun;
+  if(sunMeter)sunMeter.value=light;if(sunCount)sunCount.textContent=light+' / 3';if(rooms)rooms.hidden=key!=='end'||parent===window;
   $('role').textContent=s.role;$('title').textContent=s.title;
   $('body').textContent=s.body+(s.ref&&!s.verse?'  ('+s.ref+')':'');
   if(key==='roots')$('body').textContent+='  (Mark 11:21)';
-  scripture(s.verse);
+  scripture(s.verse);rangePassage(key);
   $('hint').textContent=s.hint||'Press Space or select the action.';
   act.textContent=s.action;scene.style.setProperty('--climb',(70-Math.min(3,key==='climb'?step:3)*13)+'%');
   let zoom=1;if(key==='walk')zoom=1.04+step*.075;if(['leaves','stem','word'].includes(key))zoom=1.38;
   if(key==='follow')zoom=1.04+step*.07;if(['sweep','roots','faith','end'].includes(key))zoom=1.31;
-  scene.style.setProperty('--zoom',zoom);draw(performance.now());
+  scene.style.setProperty('--zoom',zoom);draw(performance.now());kick();
 }
 function go(next){
   key=next;step=0;start=performance.now();drag=null;fall=null;
@@ -90,15 +97,19 @@ function activate(){
   go(order[(order.indexOf(key)+1)%order.length]);
 }
 function pointerPosition(e){const rect=scene.getBoundingClientRect();return [(e.clientX-rect.left)/width,(e.clientY-rect.top)/height]}
-target.addEventListener('pointerdown',e=>{if(e.button!==0||act.disabled)return;e.preventDefault();drag={p:pointerPosition(e),id:e.pointerId};target.setPointerCapture(e.pointerId)});
-target.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId){drag.p=pointerPosition(e);draw(performance.now())}});
-target.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;drag=null;activate()});
-target.addEventListener('pointercancel',()=>{drag=null;draw(performance.now())});
+target.addEventListener('pointerdown',e=>{if(e.button!==0||act.disabled)return;e.preventDefault();drag={p:pointerPosition(e),id:e.pointerId,x:e.clientX,y:e.clientY,moved:0};target.setPointerCapture(e.pointerId)});
+target.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId){drag.p=pointerPosition(e);drag.moved=Math.max(drag.moved,Math.hypot(e.clientX-drag.x,e.clientY-drag.y));draw(performance.now())}});
+// Drag steps (those with an arrow key) need a real pull; a tiny jitter or a stray tap no longer counts.
+const DRAG_MIN=18;
+target.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const moved=drag.moved;drag=null;if(story[key].arrow&&moved<DRAG_MIN){draw(performance.now());return}activate()});
+function dropDrag(){if(!drag)return;drag=null;draw(performance.now())}
+target.addEventListener('pointercancel',dropDrag);target.addEventListener('lostpointercapture',dropDrag);addEventListener('blur',dropDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dropDrag()});
 target.addEventListener('click',e=>{if(e.detail===0&&!act.disabled)activate()});
-rooms.addEventListener('click',()=>emit({type:'rooms'}));
+if(rooms)rooms.addEventListener('click',()=>emit({type:'rooms'}));
 act.addEventListener('click',()=>{if(!act.disabled)activate()});
 addEventListener('keydown',e=>{
-  if(e.target===rooms)return;
+  if(rooms&&e.target===rooms)return;
   const arrow=story[key].arrow,match=e.code==='Space'||e.key===arrow||arrow==='either'&&['ArrowLeft','ArrowRight'].includes(e.key);
   if(!match)return;e.preventDefault();if(e.repeat||act.disabled)return;activate();
 });
@@ -115,8 +126,8 @@ function fig(x,y,r,ripe=1,cut=false){
   const skin=g.createRadialGradient(-.32,-.12,.05,.1,.27,1.32);
   skin.addColorStop(0,ripe>.6?'#a18683':'#a39f65');skin.addColorStop(.46,ripe>.6?'#765566':'#777b45');skin.addColorStop(1,ripe>.6?'#302433':'#464c2c');
   g.beginPath();g.moveTo(-.10,-1.04);g.bezierCurveTo(-.22,-.66,-.97,-.38,-.86,.31);g.bezierCurveTo(-.79,.91,.13,1.08,.61,.62);g.bezierCurveTo(1.05,.18,.56,-.35,.23,-.63);g.quadraticCurveTo(.06,-.82,.05,-1.04);g.closePath();g.fillStyle=skin;g.fill();
-  g.lineWidth=.021;for(let i=-3;i<4;i++){g.strokeStyle=i%2?'#cab08c51':'#2a192a66';g.beginPath();g.moveTo(0,-.82);g.bezierCurveTo(i*.12,-.36,i*.30,.16,i*.14,.67);g.stroke()}
-  for(let i=0;i<36;i++){let a=i*2.399,rr=.64*Math.sqrt(i/36);g.fillStyle=i%3?'#e4b99159':'#35293980';g.fillRect(Math.cos(a)*rr,Math.sin(a)*rr+.10,.024,.018)}
+  g.lineWidth=.021;for(let i=-3;i<4;i++){g.strokeStyle=i%2?'rgba(202,176,140,0.318)':'rgba(42,25,42,0.4)';g.beginPath();g.moveTo(0,-.82);g.bezierCurveTo(i*.12,-.36,i*.30,.16,i*.14,.67);g.stroke()}
+  for(let i=0;i<36;i++){let a=i*2.399,rr=.64*Math.sqrt(i/36);g.fillStyle=i%3?'rgba(228,185,145,0.349)':'rgba(53,41,57,0.502)';g.fillRect(Math.cos(a)*rr,Math.sin(a)*rr+.10,.024,.018)}
   g.fillStyle='#8e7949';g.beginPath();g.moveTo(-.10,-.88);g.lineTo(-.09,-1.23);g.lineTo(.07,-1.29);g.lineTo(.06,-.88);g.fill();
   if(cut){g.fillStyle='#c5ad76';g.beginPath();g.ellipse(.15,.08,.46,.58,.3,0,TAU);g.fill();g.fillStyle='#99474d';g.beginPath();g.ellipse(.15,.08,.39,.51,.3,0,TAU);g.fill();for(let i=0;i<47;i++){let a=i*2.4,rr=.32*Math.sqrt(i/47);g.fillStyle='#e9aa7d';g.fillRect(.14+Math.cos(a)*rr,.08+Math.sin(a)*rr*1.4,.032,.033)}}
   g.restore();
@@ -132,6 +143,7 @@ leafPhoto.onload=()=>{
   }
   draw(performance.now());
 };
+leafPhoto.onerror=()=>draw(performance.now()); // vector leaves are drawn when the photo is unavailable
 leafPhoto.src='assets/fig-grove.jpg';
 function leaf(x,y,size,rotation,dry=false){
   const source=leafSheets[dry?'dry':'fresh'];if(source){g.save();g.translate(x,y);g.rotate(rotation);g.drawImage(source,-size,-size*.72,size*2,size*1.52);g.restore();return}
@@ -157,7 +169,7 @@ function draw(now){
   if(key==='sun'){
     const suns=[[.235,.24],[.40,.19],[.58,.23]],spot=suns[step]||suns[2];
     const [x,y]=spot;const glow=g.createRadialGradient(x*width,y*height,1,x*width,y*height,unit*.21);
-    glow.addColorStop(0,'#fff1bc99');glow.addColorStop(.17,'#fedc8e55');glow.addColorStop(1,'#ffe3a600');g.fillStyle=glow;g.fillRect(0,0,width,height);
+    glow.addColorStop(0,'rgba(255,241,188,0.6)');glow.addColorStop(.17,'rgba(254,220,142,0.333)');glow.addColorStop(1,'rgba(255,227,166,0.0)');g.fillStyle=glow;g.fillRect(0,0,width,height);
     for(let i=0;i<=step;i++){const p=suns[i];if(!p)continue;let tx=p[0],ty=p[1]+.10;if(drag&&i===step){tx=drag.p[0];ty=drag.p[1]}twig(.14+i*.06,.72,tx,ty,3.6);point(tx,ty,.052,-.65+i*.34,false)}
     place(x,y,'Sunlight');
   }
@@ -209,9 +221,14 @@ function draw(now){
     if(key==='sweep')place(...piles[step],'Dry leaves');
   }
 }
+let ticking=false;
+const animating=now=>key==='follow'&&!reduced||!!fall&&now<fall.start+460;
+function kick(){if(!ticking){ticking=true;requestAnimationFrame(animate)}}
 function animate(now){
-  if(document.visibilityState==='visible'&&(key==='follow'||fall&&now<fall.start+460))draw(now);
-  requestAnimationFrame(animate);
+  ticking=false;
+  if(document.visibilityState==='visible'&&animating(now))draw(now);
+  if(animating(now))kick();
 }
-new ResizeObserver(resize).observe(scene);resize();panel();requestAnimationFrame(animate);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick()});
+new ResizeObserver(resize).observe(scene);resize();panel();kick();
 })();
