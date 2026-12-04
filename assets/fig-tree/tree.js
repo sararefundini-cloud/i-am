@@ -376,6 +376,7 @@ function buildFigTree(barkMat, leafGeo, leafMats, disp) {
     bark,
     leaves,
     grips,
+    branches,
     shots: {
       hero: { pos: heroPos, target: heroTarget, fov: 38 },
       bark: { pos: barkPos, target: barkTarget, fov: 30 },

@@ -114,5 +114,5 @@ export function mountApprovedFig(renderer) {
     console.error(err);
   });
 
-  return { group, leaves: fig.leaves, ground0: sampleTerrain(0, 0) };
+  return { group, leaves: fig.leaves, branches: fig.branches, ground0: sampleTerrain(0, 0) };
 }
