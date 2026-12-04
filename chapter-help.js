@@ -86,7 +86,7 @@
     document.body.append(hintBtn);
     if (chapter === 'baker') { const S=(el,k,v)=>el.style.setProperty(k,v,'important'); S(btn,'top','auto'); S(btn,'bottom','54px'); S(hintBtn,'top','auto'); S(hintBtn,'bottom','54px'); S(hintBtn,'left','112px'); }
     let idleSince = performance.now(), level = 0;
-    const say = (lvl) => { level = lvl; nudge.textContent = (lvl > 1 ? 'Here is exactly what to do: ' : 'Next step: ') + goalText() + (lvl > 1 ? '  (Press H or tap "? Controls" for every key.)' : ''); nudge.style.display = 'block'; };
+    const say = (lvl) => { level = lvl; nudge.textContent = (lvl > 1 ? 'Here is exactly what to do: ' : 'Next step: ') + goalText() + (lvl > 1 ? '  (Press H or tap "? Controls" for every key.)' : ''); nudge.style.display = 'block'; }; setInterval(() => { if (nudge.style.display === 'block') say(level); }, 700);
     hintBtn.addEventListener('click', e => { e.stopPropagation(); say(Math.max(1, level + 1)); });
     const active = () => { idleSince = performance.now(); if (level) { level = 0; setTimeout(() => { if (!level) nudge.style.display = 'none'; }, 400); } };
     ['keydown','pointerdown','touchstart'].forEach(t => addEventListener(t, e => { if (e.target === hintBtn) return; active(); }, {capture:true, passive:true}));
