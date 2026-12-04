@@ -10,13 +10,16 @@
   let bpm = 54;
   let next = 0;
   let beatGain = 0.55;
+  let timer = 0;
 
   try { muted = localStorage.getItem(storageKey) === '1'; } catch { /* Preference stays in memory. */ }
 
   function paint() {
     const on = !muted;
+    const playing = !!ctx && ctx.state === 'running';
     document.querySelectorAll('[data-iam-music]').forEach(button => {
-      button.textContent = on ? 'Music ON' : 'Music OFF';
+      // Browsers keep audio silent until the first tap or key, so say so instead of claiming it is on.
+      button.textContent = muted ? 'Music OFF' : playing ? 'Music ON' : 'Music: starts on first tap';
       button.setAttribute('aria-pressed', String(on));
     });
   }
@@ -29,6 +32,19 @@
   function applyGain() {
     if (!ctx || !master) return;
     master.gain.setTargetAtTime(muted ? 0 : 0.7, ctx.currentTime, 0.08);
+    if (muted) {
+      clearInterval(timer); timer = 0;
+      setTimeout(() => { if (muted && ctx) ctx.suspend().then(paint, paint); }, 150);
+    } else {
+      const go = () => { if (!timer) { next = ctx.currentTime + 0.1; timer = setInterval(tick, 50); } paint(); };
+      try { const r = ctx.resume(); r && r.then ? r.then(go, go) : go(); } catch { go(); }
+    }
+    tellChapter();
+  }
+  // Chapters run in a frame with their own sound; tell them about the switch.
+  function tellChapter() {
+    const frame = document.querySelector('#stage iframe');
+    try { frame && frame.contentWindow.postMessage({game:'i-am', type:'mute', muted}, '*'); } catch { /* chapter not loaded */ }
   }
 
   function beat(time, amount) {
@@ -57,7 +73,6 @@
 
   function start() {
     if (ctx) {
-      try { ctx.resume && ctx.resume(); } catch { /* Already running. */ }
       applyGain();
       return;
     }
@@ -122,9 +137,11 @@
     wind.start();
 
     next = ctx.currentTime + 0.5;
-    setInterval(tick, 50);
+    if (!muted) timer = setInterval(tick, 50);
+    else ctx.suspend().catch(() => {});
+    ctx.onstatechange = paint;
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && ctx) try { ctx.resume(); } catch { /* Stay quiet until the page is visible. */ }
+      if (!document.hidden && ctx && !muted) try { ctx.resume(); } catch { /* Stay quiet until the page is visible. */ }
     });
     } catch {
       try { ctx && ctx.close(); } catch { /* Nothing is playing. */ }
@@ -138,6 +155,7 @@
     save();
     if (!ctx) start();
     else applyGain();
+    tellChapter();
   }
 
   window.IAMMusic = {
