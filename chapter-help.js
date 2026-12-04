@@ -84,7 +84,7 @@
     const hintBtn = document.createElement('button'); hintBtn.type = 'button'; hintBtn.className = 'iam-help-btn'; hintBtn.textContent = 'Hint'; hintBtn.style.top = '102px'; if (chapter === 'stoning') { hintBtn.style.cssText += matchMedia('(pointer:coarse)').matches ? ';left:12px;right:auto;top:calc(62px + env(safe-area-inset-top));bottom:auto' : ';left:auto;right:14px;top:auto;bottom:66px'; }
     if (matchMedia('(max-width:620px)').matches) { hintBtn.style.top = 'auto'; hintBtn.style.bottom = 'calc(202px + env(safe-area-inset-bottom))'; }
     document.body.append(hintBtn);
-    if (chapter === 'baker') { const S=(el,k,v)=>el.style.setProperty(k,v,'important'); S(btn,'top','auto'); S(btn,'bottom','54px'); S(hintBtn,'top','auto'); S(hintBtn,'bottom','54px'); S(hintBtn,'left','122px'); }
+    if (chapter === 'baker') { const S=(el,k,v)=>el.style.setProperty(k,v,'important'); S(btn,'top','auto'); S(btn,'bottom','54px'); S(hintBtn,'top','auto'); S(hintBtn,'bottom','54px'); S(hintBtn,'left','112px'); }
     let idleSince = performance.now(), level = 0;
     const say = (lvl) => { level = lvl; nudge.textContent = (lvl > 1 ? 'Here is exactly what to do: ' : 'Next step: ') + goalText() + (lvl > 1 ? '  (Press H or tap "? Controls" for every key.)' : ''); nudge.style.display = 'block'; };
     hintBtn.addEventListener('click', e => { e.stopPropagation(); say(Math.max(1, level + 1)); });
