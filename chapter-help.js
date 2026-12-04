@@ -1,0 +1,75 @@
+/* Shared chapter helpers for I AM: readable text, a controls legend (H, ? or the "? Controls" button),
+   and audio that follows the main Music ON/OFF switch. Loaded in the <head> of each chapter. */
+(() => {
+  'use strict';
+  const me = document.currentScript, chapter = (me && me.dataset.chapter) || '';
+  const MUTE_KEY = 'iam.music.muted';
+  const isMuted = () => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } };
+
+  /* ---- audio follows the main mute switch (every AudioContext a chapter makes is tracked) ---- */
+  const contexts = [];
+  ['AudioContext', 'webkitAudioContext'].forEach(name => {
+    const Native = window[name]; if (!Native) return;
+    const Tracked = function (...args) { const c = new Native(...args); contexts.push(c); if (isMuted()) c.suspend().catch(() => {}); return c; };
+    Tracked.prototype = Native.prototype; window[name] = Tracked;
+  });
+  const applyMute = () => contexts.forEach(c => { if (c.state === 'closed') return; (isMuted() ? c.suspend() : c.resume()).catch(() => {}); });
+  addEventListener('storage', e => { if (e.key === MUTE_KEY) applyMute(); });
+  addEventListener('message', e => { if (e.data && e.data.game === 'i-am' && e.data.type === 'mute') applyMute(); });
+  ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => setTimeout(applyMute, 0), true));
+
+  /* ---- controls per chapter (taken from each chapter's own key handlers) ---- */
+  const inGame = window.parent !== window;
+  const shell = inGame ? [['Chapters / Passage journal / Music', 'Buttons in the bar above the chapter']] : [];
+  const legends = {
+    jordan: { keys: [['↑ ↓', 'Walk forward / back'], ['← →', 'Turn'], ['Space', 'Act: examine, place a stone, dip in the Jordan'], ['SFX button', 'Sound effects on / off'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
+      touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Examine, place, dip'], ['? Controls', 'Show these controls']] },
+    baker: { keys: [['↑ ↓ or W S', 'Walk forward / back'], ['← → or A D', 'Turn'], ['Drag with mouse', 'Look around'], ['Space', 'Read or interact'], ['E', 'Use'], ['R', 'Replay the last text'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
+      touch: [['Arrow pad', 'Walk and turn'], ['Drag the scene', 'Look around'], ['USE', 'Read or interact'], ['? Controls', 'Show these controls']] },
+    fig3d: { keys: [['↑ ↓', 'Walk forward / back'], ['← →', 'Turn'], ['Space', 'Act: listen, dig, fertilize, open the gate and shutter, turn a mirror'], ['Reveal veins button', 'Show the tree’s water and sugar network'], ['SFX button', 'Sound effects on / off'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
+      touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Do the action shown'], ['Reveal veins', 'Show the network'], ['? Controls', 'Show these controls']] },
+    fig: { keys: [['Space', 'Do the action for this step'], ['↑ / ↓ / ← →', 'The arrow named in each step’s hint'], ['Drag the glowing mark', 'Pull it the way the hint says'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
+      touch: [['Drag the glowing mark', 'Do the step'], ['Action button', 'Do the step'], ['? Controls', 'Show these controls']] }
+  };
+  const legend = legends[chapter];
+
+  /* ---- readable text sizes (phone ≥16px, desktop ≥18px) ---- */
+  const css = `
+  .iam-help-btn{position:fixed;z-index:10001;left:12px;top:50px;font:600 16px/1 Georgia,serif;padding:10px 14px;min-height:44px;background:rgba(20,16,12,.88);color:#f1e3c2;border:1px solid #b08d57;border-radius:6px;cursor:pointer}
+  .iam-help{position:fixed;z-index:10002;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:84vh;overflow:auto;background:rgba(14,11,8,.96);color:#f1e3c2;border:1px solid #b08d57;border-radius:8px;padding:18px 22px;font:18px/1.45 Georgia,serif;box-shadow:0 10px 60px #000}
+  .iam-help[hidden]{display:none}.iam-help h2{margin:0 0 10px;font-size:22px;letter-spacing:.08em}.iam-help h3{margin:14px 0 6px;font-size:16px;letter-spacing:.14em;color:#d9b97c}
+  .iam-help table{border-collapse:collapse;width:100%}.iam-help td{padding:5px 8px;border-top:1px solid rgba(176,141,87,.25);vertical-align:top}.iam-help td:first-child{white-space:nowrap;color:#f4d793;font-weight:600}
+  .iam-help .x{float:right;font:16px Georgia,serif;min-height:40px;padding:6px 14px;background:transparent;color:#f1e3c2;border:1px solid #b08d57;border-radius:6px;cursor:pointer}
+  @media (max-width:620px){.iam-help{font-size:16px;padding:14px 16px}.iam-help-btn{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
+  ` + ({
+    jordan: `#chapter{font-size:16px!important}#goal,#hint{font-size:20px!important}#verse{font-size:clamp(18px,2.6vw,24px)!important}#controls{font-size:16px!important}#touch button,#end{font-size:18px!important;min-width:54px;min-height:54px}@media (max-width:620px){#goal,#hint{font-size:17px!important}#controls{display:none}}`,
+    baker: `#chapter{font-size:16px!important}#overlay #tag{font-size:15px!important}#overlay #line{font-size:20px!important}#overlay #reference{font-size:16px!important}#prompt,#objective{font-size:19px!important}.organlabel,#meters .value{font-size:14px!important}button{font-size:16px!important;min-height:44px}#touch button{min-width:54px;min-height:54px}@media (max-width:620px){#overlay #line{font-size:17px!important}#prompt,#objective{font-size:16px!important}}`,
+    fig3d: `#hud{font-size:18px}#goal,#hint{font-size:20px!important}#verse{font-size:19px!important}#network{font-size:16px!important}#buttons button{font-size:17px!important;min-width:52px;min-height:52px}@media (max-width:620px){#goal,#hint,#verse{font-size:16px!important}#buttons{flex-wrap:wrap;max-width:calc(100vw - 24px)}}`,
+    fig: `#hint{font-size:17px!important}#body{font-size:19px!important}#role,#sides{font-size:14px!important}button{font-size:17px!important}@media (max-width:620px){#hint{font-size:16px!important}#body{font-size:16px!important}}`
+  }[chapter] || '');
+
+  function build() {
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    if (!legend) return;
+    const touch = matchMedia('(pointer:coarse)').matches;
+    const box = document.createElement('section'); box.className = 'iam-help'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Controls');
+    const row = ([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+    box.innerHTML = `<button type="button" class="x">Close</button><h2>Controls</h2>` +
+      (touch ? `<h3>TOUCH</h3><table>${legend.touch.map(row).join('')}</table><h3>KEYBOARD</h3>` : `<h3>KEYBOARD</h3>`) +
+      `<table>${legend.keys.concat(shell).map(row).join('')}</table>` + (touch ? '' : `<h3>TOUCH</h3><table>${legend.touch.map(row).join('')}</table>`);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'iam-help-btn'; btn.textContent = '? Controls';
+    document.body.append(box, btn);
+    const focusGame = () => { try { document.activeElement && document.activeElement.blur(); window.focus(); } catch {} };
+    const show = on => { box.hidden = !on; if (!on) focusGame(); };
+    btn.addEventListener('click', e => { e.stopPropagation(); show(box.hidden); });
+    box.querySelector('.x').addEventListener('click', e => { e.stopPropagation(); show(false); });
+    addEventListener('keydown', e => {
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if (e.code === 'KeyH' || e.key === '?' || e.key === 'h') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) show(box.hidden); return; }
+      if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); show(false); return; }
+      if (!box.hidden && (e.code === 'Space' || e.key.startsWith('Arrow'))) show(false); // starting to play closes it
+    }, true);
+    show(true); // shown on entry; stays until the player closes it or starts playing
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
