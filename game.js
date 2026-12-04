@@ -23,8 +23,16 @@
   let book = {entries:[], finished:[]}, room, frame, filter='All', storageFailed=false;
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved?.entries) && Array.isArray(saved?.finished)) book = saved;
+    if (saved && typeof saved==='object') book = sanitize(saved);
   } catch { /* The journal also works in memory. */ }
+  function sanitize(raw) {
+    const str = v => typeof v==='string' ? v.slice(0,4000) : '';
+    const entries = (Array.isArray(raw.entries)?raw.entries:[])
+      .filter(e => e && typeof e==='object' && typeof e.ref==='string' && e.ref.trim())
+      .map(e => ({ref:str(e.ref), motif:str(e.motif)||'Stone', lines:(Array.isArray(e.lines)?e.lines:[]).filter(l=>typeof l==='string').map(str), observation:str(e.observation), personal:str(e.personal)}));
+    const finished = (Array.isArray(raw.finished)?raw.finished:[]).filter(id => rooms.some(r=>r.id===id));
+    return {entries, finished};
+  }
   function save() {
     try { localStorage.setItem(storageKey, JSON.stringify(book)); } catch { storageFailed=true; }
     el('count').textContent = book.entries.length ? '· ' + book.entries.length : '';
@@ -66,7 +74,7 @@
     stage.replaceChildren(); stage.className=room.file?'':'study';
     if (room.file) {
       frame=make('iframe');
-      frame.title=room.title; frame.allow='autoplay; fullscreen'; frame.src=room.file;
+      frame.title=room.title; frame.allow='autoplay; fullscreen'; frame.src=encodeURI(room.file);
       frame.addEventListener('load',()=>{if(!panel.open) frame?.focus()});
       stage.append(frame);const curtain=make('div','','chapter-curtain');curtain.append(make('small','I AM · '+String(rooms.indexOf(room)+1).padStart(2,'0')),make('h2',room.title),make('p',room.motif));stage.append(curtain);setTimeout(()=>curtain.remove(),2600);
     } else {
@@ -77,7 +85,7 @@
   window.addEventListener('message',event=>{
     if (!frame || event.source!==frame.contentWindow || event.data?.game!=='i-am') return;
     if (event.data.type==='passage') find(event.data);
-    if (event.data.type==='complete') { completed(); if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];showPanel('Continue to '+next.title+'?');body.append(action('Continue',()=>play(next),'primary'),action('Keep playing',()=>panel.close()));} }
+    if (event.data.type==='complete') { completed(); if(room.id==='fig'){showPanel('You have walked all four chapters');body.append(make('p','Stone, water, bread, and fig. Your passage journal keeps every passage you found.'),action('Open passage journal',journal,'primary'),action('Choose a chapter',choose),action('Keep playing',()=>panel.close()),action('Return to title',home));} if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];showPanel('Continue to '+next.title+'?');body.append(action('Continue',()=>play(next),'primary'),action('Keep playing',()=>panel.close()));} }
     if (event.data.type==='rooms') choose();
     if (event.data.type==='next-jordan') {completed();play(rooms[1]);}
   });
@@ -138,8 +146,13 @@
   el('enter').onclick=()=>play(rooms[0]);el('chapters').onclick=choose;el('rooms').onclick=choose;
   el('home-journal').onclick=journal;el('play-journal').onclick=journal;el('close').onclick=()=>panel.close();
   panel.addEventListener('close',()=>{if(frame)frame.focus();});
+  panel.addEventListener('click',e=>{if(e.target===panel)panel.close();});
   window.addEventListener('keydown',e=>{
     if (e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,textarea,select')) return;
+    const tag=e.target.tagName;
+    if (frame && !panel.open && !['BUTTON','A'].includes(tag) && (e.code==='Space'||e.key.startsWith('Arrow'))) {
+      e.preventDefault(); frame.focus(); return;
+    }
     const scope=panel.open?panel:document;
     const options=Array.from(scope.querySelectorAll('button,a[href]')).filter(b=>b.offsetWidth>0 && !b.disabled);
     if (!options.length) return;
