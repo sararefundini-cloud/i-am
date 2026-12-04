@@ -26,10 +26,8 @@
       touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Examine, place, dip'], ['? Controls', 'Show these controls']] },
     baker: { keys: [['↑ ↓ or W S', 'Walk forward / back'], ['← → or A D', 'Turn'], ['Drag with mouse', 'Look around'], ['Space', 'Read or interact'], ['E', 'Use'], ['R', 'Replay the last text'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
       touch: [['Arrow pad', 'Walk and turn'], ['Drag the scene', 'Look around'], ['USE', 'Read or interact'], ['? Controls', 'Show these controls']] },
-    fig3d: { keys: [['↑ ↓', 'Walk forward / back'], ['← →', 'Turn'], ['Space', 'Act: listen, dig, fertilize, open the gate and shutter, turn a mirror'], ['Reveal veins button', 'Show the tree’s water and sugar network'], ['SFX button', 'Sound effects on / off'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
-      touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Do the action shown'], ['Reveal veins', 'Show the network'], ['? Controls', 'Show these controls']] },
-    fig: { keys: [['Space', 'Do the action for this step'], ['↑ / ↓ / ← →', 'The arrow named in each step’s hint'], ['Drag the glowing mark', 'Pull it the way the hint says'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
-      touch: [['Drag the glowing mark', 'Do the step'], ['Action button', 'Do the step'], ['? Controls', 'Show these controls']] }
+    stoning: { keys: [['↑ ↓ (or W S)', 'Walk forward / back'], ['← → (or J L)', 'Turn'], ['A D', 'Step sideways'], ['Space (tap)', 'Use what is in reach: pick up a stone, place it, read, continue the text'], ['Space (hold)', 'Tools menu: Pick up / Put down, Walk, Look around, Kaleidoscope, Telescope, Read the scroll'], ['In the tools menu', '↑ ↓ choose · Space confirms'], ['Kaleidoscope', 'K, or hold Space → Kaleidoscope · ← → turn the glass · Space lowers it'], ['Telescope', 'T, or hold Space → Telescope · arrows aim · Space zooms'], ['E', 'Use'], ['Q', 'Set a carried stone down (Jordan, altar)'], ['R', 'Scroll of the Law'], ['Shift', 'Hurry'], ['Esc', 'Back to walking / close this panel'], ['H or ?', 'Show or hide these controls']],
+      touch: [['Left stick', 'Walk (push further to go faster)'], ['Drag right side', 'Look and turn'], ['PICK UP / USE', 'Pick up the stone or use what is in reach'], ['PUT DOWN', 'Appears where a stone can be set down'], ['KALEID / SCOPE', 'Kaleidoscope / telescope · TURN ◂ ▸ turns or zooms'], ['SCROLL', 'Scroll of the Law'], ['NEXT', 'Continue the text'], ['1 / 2', 'Choose an answer'], ['? Controls', 'Show these controls']] },
   };
   const legend = legends[chapter];
 
@@ -44,8 +42,7 @@
   ` + ({
     jordan: `#chapter{font-size:16px!important}#goal,#hint{font-size:20px!important}#verse{font-size:clamp(18px,2.6vw,24px)!important}#controls{font-size:16px!important}#touch button,#end{font-size:18px!important;min-width:54px;min-height:54px}@media (max-width:620px){#goal,#hint{font-size:17px!important}#controls{display:none}}`,
     baker: `#chapter{font-size:16px!important}#overlay #tag{font-size:15px!important}#overlay #line{font-size:20px!important}#overlay #reference{font-size:16px!important}#prompt,#objective{font-size:19px!important}.organlabel,#meters .value{font-size:14px!important}button{font-size:16px!important;min-height:44px}#touch button{min-width:54px;min-height:54px}@media (max-width:620px){#overlay #line{font-size:17px!important}#prompt,#objective{font-size:16px!important}}`,
-    fig3d: `#hud{font-size:18px}#goal,#hint{font-size:20px!important}#verse{font-size:19px!important}#network{font-size:16px!important}#buttons button{font-size:17px!important;min-width:52px;min-height:52px}@media (max-width:620px){#goal,#hint,#verse{font-size:16px!important}#buttons{flex-wrap:wrap;max-width:calc(100vw - 24px)}}`,
-    fig: `#hint{font-size:17px!important}#body{font-size:19px!important}#role,#sides{font-size:14px!important}button{font-size:17px!important}@media (max-width:620px){#hint{font-size:16px!important}#body{font-size:16px!important}}`
+    stoning: `.iam-help-btn{left:auto;right:14px;top:auto;bottom:14px}body.touch .iam-help-btn{right:auto;left:12px;top:calc(8px + env(safe-area-inset-top));bottom:auto}`
   }[chapter] || '');
 
   function build() {
@@ -69,17 +66,17 @@
       if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); show(false); return; }
       if (!box.hidden && (e.code === 'Space' || e.key.startsWith('Arrow'))) show(false); // starting to play closes it
     }, true);
-    show(true); // shown on entry; stays until the player closes it or starts playing
+    show(chapter !== 'stoning'); // shown on entry (the stoning title screen already lists the controls)
 
     /* ---- always-available next step: Hint button, goal in the panel, idle nudges (gentle, then explicit) ---- */
     const goalEl = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).find(Boolean);
-    const goalText = () => { const g = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent.trim()).find(Boolean); return g || 'Look for the glowing mark or the highlighted button.'; };
+    const goalText = () => { const g = ['goal','objective','hint','prompt','cue','toast'].map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent.trim()).find(Boolean); return g || 'Look for the glowing mark or the highlighted button.'; };
     const step = document.createElement('p'); step.style.cssText = 'margin:0 0 6px;color:#f4d793'; box.insertBefore(step, box.querySelector('h2').nextSibling);
     const refreshStep = () => { step.textContent = 'Next step: ' + goalText(); };
     const nudge = document.createElement('div'); nudge.setAttribute('role','status');
     nudge.style.cssText = 'position:fixed;z-index:10000;left:50%;top:18%;transform:translateX(-50%);width:min(560px,90vw);padding:12px 16px;background:rgba(14,11,8,.92);border:1px solid #b08d57;border-radius:8px;color:#f8ecd0;font:19px/1.4 Georgia,serif;text-align:center;display:none';
     document.body.append(nudge);
-    const hintBtn = document.createElement('button'); hintBtn.type = 'button'; hintBtn.className = 'iam-help-btn'; hintBtn.textContent = 'Hint'; hintBtn.style.top = '102px';
+    const hintBtn = document.createElement('button'); hintBtn.type = 'button'; hintBtn.className = 'iam-help-btn'; hintBtn.textContent = 'Hint'; hintBtn.style.top = '102px'; if (chapter === 'stoning') { hintBtn.style.cssText += matchMedia('(pointer:coarse)').matches ? ';left:12px;right:auto;top:calc(62px + env(safe-area-inset-top));bottom:auto' : ';left:auto;right:14px;top:auto;bottom:66px'; }
     if (matchMedia('(max-width:620px)').matches) { hintBtn.style.top = 'auto'; hintBtn.style.bottom = 'calc(202px + env(safe-area-inset-bottom))'; }
     document.body.append(hintBtn);
     let idleSince = performance.now(), level = 0;
