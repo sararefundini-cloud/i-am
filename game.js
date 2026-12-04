@@ -85,7 +85,7 @@
   window.addEventListener('message',event=>{
     if (!frame || event.source!==frame.contentWindow || event.data?.game!=='i-am') return;
     if (event.data.type==='passage') find(event.data);
-    if (event.data.type==='complete') { completed(); if(room.id==='fig'){showPanel('You have walked all four chapters');body.append(make('p','Stone, water, bread, and fig. Your passage journal keeps every passage you found.'),action('Open passage journal',journal,'primary'),action('Choose a chapter',choose),action('Keep playing',()=>panel.close()),action('Return to title',home));} if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];showPanel('Continue to '+next.title+'?');body.append(action('Continue',()=>play(next),'primary'),action('Keep playing',()=>panel.close()));} }
+    if (event.data.type==='complete') { completed(); if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];showPanel('Continue to '+next.title+'?');body.append(action('Continue',()=>play(next),'primary'),action('Keep playing',()=>panel.close()));} }
     if (event.data.type==='rooms') choose();
     if (event.data.type==='next-jordan') {completed();play(rooms[1]);}
   });
