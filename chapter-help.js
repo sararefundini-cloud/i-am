@@ -20,10 +20,10 @@
 
   /* ---- controls per chapter (taken from each chapter's own key handlers) ---- */
   const inGame = window.parent !== window;
-  const shell = inGame ? [['Chapters / Passage journal / Music', 'Buttons in the bar above the chapter']] : [];
+  const shell = inGame ? [['Chapters (top left)', 'Switch chapter: The Mason, The Jordan River, The Baker, The Fig Tree. Passage journal and Music are in the same bar']] : [];
   const legends = {
-    jordan: { keys: [['↑ ↓', 'Walk forward / back'], ['← →', 'Turn'], ['Space', 'Act: examine, place a stone, dip in the Jordan'], ['SFX button', 'Sound effects on / off'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
-      touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Examine, place, dip'], ['? Controls', 'Show these controls']] },
+    jordan: { keys: [['↑ ↓', 'Walk forward / back'], ['← →', 'Turn'], ['Space', 'Act: examine, place a stone, approach the water'], ['SFX button', 'Sound effects on / off'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
+      touch: [['← ↑ ↓ → buttons', 'Walk and turn'], ['Act', 'Examine, place, approach'], ['? Controls', 'Show these controls']] },
     baker: { keys: [['↑ ↓ or W S', 'Walk forward / back'], ['← → or A D', 'Turn'], ['Drag with mouse', 'Look around'], ['Space', 'Read or interact'], ['E', 'Use'], ['R', 'Replay the last text'], ['H or ?', 'Show or hide these controls'], ['Esc', 'Close these controls']],
       touch: [['Arrow pad', 'Walk and turn'], ['Drag the scene', 'Look around'], ['USE', 'Read or interact'], ['? Controls', 'Show these controls']] },
     stoning: { keys: [['↑ ↓ (or W S)', 'Walk forward / back'], ['← → (or J L)', 'Turn'], ['A D', 'Step sideways'], ['Space (tap)', 'Use what is in reach: pick up a stone, place it, read, continue the text'], ['Space (hold)', 'Tools menu: Pick up / Put down, Walk, Look around, Kaleidoscope, Telescope, Read the scroll'], ['In the tools menu', '↑ ↓ choose · Space confirms'], ['Kaleidoscope', 'K, or hold Space → Kaleidoscope · ← → turn the glass · Space lowers it'], ['Telescope', 'T, or hold Space → Telescope · arrows aim · Space zooms'], ['E', 'Use'], ['Q', 'Set a carried stone down (Jordan, altar)'], ['R', 'Scroll of the Law'], ['Shift', 'Hurry'], ['Esc', 'Back to walking / close this panel'], ['H or ?', 'Show or hide these controls']],
@@ -42,7 +42,7 @@
   @media (max-width:620px){.iam-help.docked{left:4vw;right:4vw;width:auto;max-height:46vh}.iam-help{font-size:16px;padding:14px 16px}.iam-help-btn{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
   ` + ({
     jordan: `#chapter{font-size:16px!important}#goal,#hint{font-size:20px!important}#verse{font-size:clamp(18px,2.6vw,24px)!important}#controls{font-size:16px!important}#touch button,#end{font-size:18px!important;min-width:54px;min-height:54px}@media (max-width:620px){#goal,#hint{font-size:17px!important}#controls{display:none}}`,
-    baker: `#chapter{font-size:16px!important}#overlay #tag{font-size:15px!important}#overlay #line{font-size:20px!important}#overlay #reference{font-size:16px!important}#prompt,#objective{font-size:19px!important}.organlabel,#meters .value{font-size:14px!important}button{font-size:16px!important;min-height:44px}#touch button{min-width:54px;min-height:54px}@media (max-width:620px){#overlay #line{font-size:17px!important}#prompt,#objective{font-size:16px!important}}`,
+    baker: `#overlay{width:min(720px,94vw)!important;box-sizing:border-box!important;padding-left:clamp(22px,5vw,48px)!important;padding-right:clamp(22px,5vw,48px)!important;background:linear-gradient(90deg,transparent,#0f0e0cee 7%,#0f0e0cee 93%,transparent)!important}#overlay #line,#overlay #reference,#overlay #tag{overflow-wrap:anywhere;white-space:normal}#chapter{font-size:16px!important}#overlay #tag{font-size:15px!important}#overlay #line{font-size:20px!important}#overlay #reference{font-size:16px!important}#prompt,#objective{font-size:19px!important}.organlabel,#meters .value{font-size:14px!important}button{font-size:16px!important;min-height:44px}#touch button{min-width:54px;min-height:54px}@media (max-width:620px){#overlay #line{font-size:17px!important}#prompt,#objective{font-size:16px!important}}`,
     stoning: `.iam-help-btn{left:auto;right:14px;top:auto;bottom:14px}body.touch .iam-help-btn{right:auto;left:12px;top:calc(8px + env(safe-area-inset-top));bottom:auto}`
   }[chapter] || '');
 
@@ -75,7 +75,7 @@
 
     /* ---- always-available next step: Hint button, goal in the panel, idle nudges (gentle, then explicit) ---- */
     const goalEl = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).find(Boolean);
-    const goalText = () => { const g = ['goal','objective','hint','prompt','cue','toast'].map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent.trim()).find(Boolean); return g || 'Look for the glowing mark or the highlighted button.'; };
+    const goalText = () => { const g = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent.trim()).find(Boolean); return g || 'Look for the glowing mark or the highlighted button.'; };
     const step = document.createElement('p'); step.style.cssText = 'margin:0 0 6px;color:#f4d793'; box.insertBefore(step, box.querySelector('h2').nextSibling);
     const refreshStep = () => { step.textContent = 'Next step: ' + goalText(); };
     const nudge = document.createElement('div'); nudge.setAttribute('role','status');
@@ -84,6 +84,7 @@
     const hintBtn = document.createElement('button'); hintBtn.type = 'button'; hintBtn.className = 'iam-help-btn'; hintBtn.textContent = 'Hint'; hintBtn.style.top = '102px'; if (chapter === 'stoning') { hintBtn.style.cssText += matchMedia('(pointer:coarse)').matches ? ';left:12px;right:auto;top:calc(62px + env(safe-area-inset-top));bottom:auto' : ';left:auto;right:14px;top:auto;bottom:66px'; }
     if (matchMedia('(max-width:620px)').matches) { hintBtn.style.top = 'auto'; hintBtn.style.bottom = 'calc(202px + env(safe-area-inset-bottom))'; }
     document.body.append(hintBtn);
+    if (chapter === 'baker') { const S=(el,k,v)=>el.style.setProperty(k,v,'important'); S(btn,'top','auto'); S(btn,'bottom','54px'); S(hintBtn,'top','auto'); S(hintBtn,'bottom','54px'); S(hintBtn,'left','122px'); }
     let idleSince = performance.now(), level = 0;
     const say = (lvl) => { level = lvl; nudge.textContent = (lvl > 1 ? 'Here is exactly what to do: ' : 'Next step: ') + goalText() + (lvl > 1 ? '  (Press H or tap "? Controls" for every key.)' : ''); nudge.style.display = 'block'; };
     hintBtn.addEventListener('click', e => { e.stopPropagation(); say(Math.max(1, level + 1)); });

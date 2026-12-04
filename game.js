@@ -66,7 +66,24 @@
     el('play').hidden=true; el('entrance').hidden=false; el('home-journal').hidden=false;
     el('enter').focus();
   }
-  function play(next) {
+  const ROMAN = ['I','II','III','IV','V'];
+  // Chapter title card: same blackletter and eerie metal-and-blood treatment as the cover. Click, tap, Enter or Space to go on.
+  function card(target, go) {
+    document.getElementById('chapter-card')?.remove();
+    const numeral = ROMAN[rooms.indexOf(target)] || String(rooms.indexOf(target)+1);
+    const c = make('div','','chapter-card'); c.id='chapter-card'; c.tabIndex=0; c.setAttribute('role','button');
+    c.setAttribute('aria-label','Chapter '+numeral+': '+target.title+'. Press to begin.');
+    c.append(make('small','Chapter '+numeral), make('h2',target.title), make('p',target.place), make('em','Tap to begin'));
+    let timer=0;
+    const close = () => { clearTimeout(timer); window.removeEventListener('keydown',key,true); c.remove(); };
+    const key = e => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); e.stopPropagation(); close(); if (go) go(); } else if (e.key==='Escape') close(); };
+    c.addEventListener('click',()=>{ close(); if (go) go(); });
+    window.addEventListener('keydown',key,true);
+    document.body.append(c); c.focus({preventScroll:true});
+    if (!go) timer=setTimeout(close,5000);
+    return c;
+  }
+  function play(next, opts) {
     if (panel.open) panel.close();
     room=next; frame=null;
     el('entrance').hidden=true; el('home-journal').hidden=true; el('play').hidden=false;
@@ -76,7 +93,7 @@
       frame=make('iframe');
       frame.title=room.title; frame.allow='autoplay; fullscreen'; frame.src=encodeURI(room.file);
       frame.addEventListener('load',()=>{if(!panel.open) frame?.focus()});
-      stage.append(frame);const curtain=make('div','','chapter-curtain');curtain.append(make('small','I AM · '+String(rooms.indexOf(room)+1).padStart(2,'0')),make('h2',room.title),make('p',room.motif));stage.append(curtain);setTimeout(()=>curtain.remove(),2600);
+      stage.append(frame);if(!(opts&&opts.noCard)) card(room,null);
     } else {
       window.IAMEncounters.open(room.id,{root:stage,onFind:find,onComplete:()=>{completed();choose();}});
       stage.querySelector('button')?.focus();
@@ -85,8 +102,9 @@
   window.addEventListener('message',event=>{
     if (!frame || event.source!==frame.contentWindow || event.data?.game!=='i-am') return;
     if (event.data.type==='passage') find(event.data);
-    if (event.data.type==='complete') { completed(); if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];showPanel('Continue to '+next.title+'?');body.append(action('Continue',()=>play(next),'primary'),action('Keep playing',()=>panel.close()));} }
+    if (event.data.type==='complete') { completed(); if(room.id==='baptism'||room.id==='baker'){const next=rooms[rooms.indexOf(room)+1];card(next,()=>play(next,{noCard:true}));} }
     if (event.data.type==='rooms') choose();
+    if (event.data.type==='next-baker') {completed();card(rooms[2],()=>play(rooms[2],{noCard:true}));}
     if (event.data.type==='next-jordan') {completed();play(rooms[1]);}
   });
   function choose() {
