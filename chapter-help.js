@@ -38,7 +38,8 @@
   .iam-help[hidden]{display:none}.iam-help h2{margin:0 0 10px;font-size:22px;letter-spacing:.08em}.iam-help h3{margin:14px 0 6px;font-size:16px;letter-spacing:.14em;color:#d9b97c}
   .iam-help table{border-collapse:collapse;width:100%}.iam-help td{padding:5px 8px;border-top:1px solid rgba(176,141,87,.25);vertical-align:top}.iam-help td:first-child{white-space:nowrap;color:#f4d793;font-weight:600}
   .iam-help .x{float:right;font:16px Georgia,serif;min-height:40px;padding:6px 14px;background:transparent;color:#f1e3c2;border:1px solid #b08d57;border-radius:6px;cursor:pointer}
-  @media (max-width:620px){.iam-help{font-size:16px;padding:14px 16px}.iam-help-btn{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
+  .iam-help.docked{left:auto;right:12px;top:12px;transform:none;width:min(440px,92vw);max-height:70vh}
+  @media (max-width:620px){.iam-help.docked{left:4vw;right:4vw;width:auto;max-height:46vh}.iam-help{font-size:16px;padding:14px 16px}.iam-help-btn{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
   ` + ({
     jordan: `#chapter{font-size:16px!important}#goal,#hint{font-size:20px!important}#verse{font-size:clamp(18px,2.6vw,24px)!important}#controls{font-size:16px!important}#touch button,#end{font-size:18px!important;min-width:54px;min-height:54px}@media (max-width:620px){#goal,#hint{font-size:17px!important}#controls{display:none}}`,
     baker: `#chapter{font-size:16px!important}#overlay #tag{font-size:15px!important}#overlay #line{font-size:20px!important}#overlay #reference{font-size:16px!important}#prompt,#objective{font-size:19px!important}.organlabel,#meters .value{font-size:14px!important}button{font-size:16px!important;min-height:44px}#touch button{min-width:54px;min-height:54px}@media (max-width:620px){#overlay #line{font-size:17px!important}#prompt,#objective{font-size:16px!important}}`,
@@ -58,15 +59,19 @@
     document.body.append(box, btn);
     const focusGame = () => { try { document.activeElement && document.activeElement.blur(); window.focus(); } catch {} };
     const show = on => { box.hidden = !on; if (!on) focusGame(); };
-    btn.addEventListener('click', e => { e.stopPropagation(); show(box.hidden); });
+    btn.addEventListener('click', e => { e.stopPropagation(); box.classList.remove('docked'); show(box.hidden); });
     box.querySelector('.x').addEventListener('click', e => { e.stopPropagation(); show(false); });
     addEventListener('keydown', e => {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-      if (e.code === 'KeyH' || e.key === '?' || e.key === 'h') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) show(box.hidden); return; }
+      if (e.code === 'KeyH' || e.key === '?' || e.key === 'h') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { box.classList.remove('docked'); show(box.hidden); } return; }
       if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); show(false); return; }
       if (!box.hidden && (e.code === 'Space' || e.key.startsWith('Arrow'))) show(false); // starting to play closes it
     }, true);
-    show(chapter !== 'stoning'); // shown on entry (the stoning title screen already lists the controls)
+    // Clicking or tapping outside the panel closes it and the click still goes through.
+    addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target) && e.target !== btn) show(false); }, true);
+    // On entry it docks to a corner so it never covers the chapter's own Enter button.
+    if (chapter !== 'stoning') { box.classList.add('docked'); show(true); }
+    else show(false); // the stoning title screen already lists the controls
 
     /* ---- always-available next step: Hint button, goal in the panel, idle nudges (gentle, then explicit) ---- */
     const goalEl = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).find(Boolean);
