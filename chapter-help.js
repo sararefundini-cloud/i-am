@@ -70,6 +70,25 @@
       if (!box.hidden && (e.code === 'Space' || e.key.startsWith('Arrow'))) show(false); // starting to play closes it
     }, true);
     show(true); // shown on entry; stays until the player closes it or starts playing
+
+    /* ---- always-available next step: Hint button, goal in the panel, idle nudges (gentle, then explicit) ---- */
+    const goalEl = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).find(Boolean);
+    const goalText = () => { const g = ['goal','objective','hint','prompt'].map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent.trim()).find(Boolean); return g || 'Look for the glowing mark or the highlighted button.'; };
+    const step = document.createElement('p'); step.style.cssText = 'margin:0 0 6px;color:#f4d793'; box.insertBefore(step, box.querySelector('h2').nextSibling);
+    const refreshStep = () => { step.textContent = 'Next step: ' + goalText(); };
+    const nudge = document.createElement('div'); nudge.setAttribute('role','status');
+    nudge.style.cssText = 'position:fixed;z-index:10000;left:50%;top:18%;transform:translateX(-50%);width:min(560px,90vw);padding:12px 16px;background:rgba(14,11,8,.92);border:1px solid #b08d57;border-radius:8px;color:#f8ecd0;font:19px/1.4 Georgia,serif;text-align:center;display:none';
+    document.body.append(nudge);
+    const hintBtn = document.createElement('button'); hintBtn.type = 'button'; hintBtn.className = 'iam-help-btn'; hintBtn.textContent = 'Hint'; hintBtn.style.top = '102px';
+    if (matchMedia('(max-width:620px)').matches) { hintBtn.style.top = 'auto'; hintBtn.style.bottom = 'calc(202px + env(safe-area-inset-bottom))'; }
+    document.body.append(hintBtn);
+    let idleSince = performance.now(), level = 0;
+    const say = (lvl) => { level = lvl; nudge.textContent = (lvl > 1 ? 'Here is exactly what to do: ' : 'Next step: ') + goalText() + (lvl > 1 ? '  (Press H or tap "? Controls" for every key.)' : ''); nudge.style.display = 'block'; };
+    hintBtn.addEventListener('click', e => { e.stopPropagation(); say(Math.max(1, level + 1)); });
+    const active = () => { idleSince = performance.now(); if (level) { level = 0; setTimeout(() => { if (!level) nudge.style.display = 'none'; }, 400); } };
+    ['keydown','pointerdown','touchstart'].forEach(t => addEventListener(t, e => { if (e.target === hintBtn) return; active(); }, {capture:true, passive:true}));
+    setInterval(() => { refreshStep(); if (!box.hidden || document.hidden) return; const idle = performance.now() - idleSince; if (idle > 50000 && level < 2) say(2); else if (idle > 25000 && level < 1) say(1); }, 1000);
+    refreshStep();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();
